@@ -1,0 +1,124 @@
+<!doctype html>
+<html lang="el">
+<head>
+  <meta charset="utf-8" />
+  <title>Part 2 — Questions Scene</title>
+  <script src="https://aframe.io/releases/1.7.0/aframe.min.js"></script>
+  <style>
+    body { margin:0; overflow:hidden; font-family: system-ui, -apple-system, Segoe UI, Roboto, Arial; }
+    #hud {
+      position: fixed; left: 16px; bottom: 16px; z-index: 10;
+      background: rgba(255,255,255,0.92); border-radius: 12px;
+      padding: 10px 12px; width: 340px; box-shadow: 0 8px 28px rgba(0,0,0,.18);
+    }
+    button { padding: 8px 10px; border:0; border-radius: 10px; cursor:pointer; }
+    .row { display:flex; gap:8px; flex-wrap:wrap; margin-top:8px; }
+    .hint { font-size: 12px; opacity:.8; line-height:1.35; margin-top:8px; }
+  </style>
+</head>
+<body>
+  <div id="hud">
+    <b>Part 2 (Q1–Q4)</b>
+    <div class="row">
+      <button id="btnAdd5">Q4: +5 cubes @ [0,2,0]</button>
+      <button id="btnReset">Reset</button>
+    </div>
+    <div class="hint">
+      • Γύρισε την κάμερα με το ποντίκι (look-controls).<br/>
+      • Πάρε screenshot με τα cubes στην οθόνη και μετά αφού κοιτάξεις αλλού (out of view).<br/>
+      • Το stats panel είναι ενεργό (πάνω αριστερά).
+    </div>
+  </div>
+
+  <a-scene stats background="color: #ffffff">
+    <a-entity camera look-controls="pointerLockEnabled: false" position="0 2 4"></a-entity>
+
+    <!-- Parent -->
+    <a-entity id="parent" position="0 2 0" rotation="0 0 0">
+      <!-- A: child box -->
+      <a-box id="boxA" position="0 2 0" color="#ff0000"></a-box>
+    </a-entity>
+
+    <!-- B: world box -->
+    <a-box id="boxB" position="0 2 0" rotation="0 0 0" color="#0000ff"></a-box>
+
+    <a-light type="ambient" color="#FFFFFF"></a-light>
+    <a-light type="directional" position="-1 1 1" target="#parent"></a-light>
+  </a-scene>
+
+  <script>
+    const scene = document.querySelector('a-scene');
+    const btnAdd5 = document.getElementById('btnAdd5');
+    const btnReset = document.getElementById('btnReset');
+
+    AFRAME.registerComponent('edges-outline', {
+      schema: {
+        color: { default: '#000000' },
+        opacity: { default: 0.45 },
+        thresholdAngle: { default: 1 }
+      },
+      init: function () {
+        this._added = false;
+
+        const tryAdd = () => this._add();
+        this.el.addEventListener('object3dset', tryAdd);
+        this.el.addEventListener('loaded', () => setTimeout(tryAdd, 0));
+        setTimeout(tryAdd, 0);
+      },
+      _add: function () {
+        if (this._added) return;
+
+        const root = this.el.getObject3D('mesh');
+        if (!root) return;
+
+        const color = new THREE.Color(this.data.color);
+        root.traverse((n) => {
+          if (!n.isMesh || !n.geometry) return;
+
+          if (n.userData.__edges) return;
+
+          const edgesGeom = new THREE.EdgesGeometry(n.geometry, this.data.thresholdAngle);
+          const mat = new THREE.LineBasicMaterial({
+            color,
+            transparent: true,
+            opacity: this.data.opacity
+          });
+
+          const edges = new THREE.LineSegments(edgesGeom, mat);
+          edges.scale.set(1.002, 1.002, 1.002);
+          edges.renderOrder = 999;
+
+          n.add(edges);
+          n.userData.__edges = edges;
+        });
+
+        this._added = true;
+      }
+    });
+
+    function addCubeAtSamePos(i){
+      const b = document.createElement('a-box');
+
+      b.setAttribute('position', '0 2 0');
+
+      b.setAttribute('rotation', `${10*i} ${18*i} 0`);
+      const s = 1.0 - i * 0.03;
+      b.setAttribute('scale', `${s} ${s} ${s}`);
+
+      b.setAttribute('material', 'color:#ffffff; transparent:true; opacity:0.55; roughness:0.9; metalness:0.05');
+      b.setAttribute('edges-outline', 'color: #000000; opacity: 0.45');
+      b.setAttribute('data-q4', '1');
+      scene.appendChild(b);
+    }
+
+    btnAdd5.addEventListener('click', () => {
+      if (scene.querySelector('[data-q4="1"]')) return;
+      for(let i=0;i<5;i++) addCubeAtSamePos(i);
+    });
+
+    btnReset.addEventListener('click', () => {
+      [...scene.querySelectorAll('[data-q4="1"]')].forEach(e => e.remove());
+    });
+  </script>
+</body>
+</html>

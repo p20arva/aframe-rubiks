@@ -1,0 +1,641 @@
+<!DOCTYPE html>
+<html lang="el">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Rubik’s Cube — Space Lab (Alex)</title>
+
+  <script src="https://aframe.io/releases/1.7.0/aframe.min.js"></script>
+
+  <style>
+    body { margin: 0; overflow: hidden; font-family: system-ui, -apple-system, Segoe UI, Roboto, Arial, sans-serif; }
+
+    #hud {
+      position: absolute;
+      bottom: 16px;
+      left: 16px;
+      z-index: 20;
+      width: 360px;
+      max-width: calc(100vw - 32px);
+      background: rgba(255,255,255,0.90);
+      border-radius: 12px;
+      padding: 12px 12px 10px;
+      box-shadow: 0 8px 28px rgba(0,0,0,0.18);
+      user-select: none;
+    }
+
+    #hud h3 {
+      margin: 0 0 8px;
+      font-size: 14px;
+      letter-spacing: .2px;
+    }
+
+    .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin: 6px 0; }
+    .row small { opacity: .75; }
+
+    button {
+      border: 0;
+      border-radius: 10px;
+      padding: 8px 10px;
+      background: #1f2937;
+      color: white;
+      cursor: pointer;
+      font-size: 12px;
+      line-height: 1;
+    }
+    button:hover { filter: brightness(1.06); }
+    button.secondary { background: #374151; }
+    button.ghost { background: transparent; color: #111827; border: 1px solid rgba(0,0,0,.15); }
+
+    input[type="number"]{
+      width: 86px;
+      padding: 7px 8px;
+      border-radius: 10px;
+      border: 1px solid rgba(0,0,0,.18);
+      background: white;
+      font-size: 12px;
+    }
+
+    #statusbar{
+      margin-top: 8px;
+      padding-top: 8px;
+      border-top: 1px solid rgba(0,0,0,.12);
+      display: grid;
+      gap: 4px;
+      font-size: 12px;
+    }
+
+    #moves {
+      max-height: 92px;
+      overflow: auto;
+      background: rgba(0,0,0,.04);
+      border-radius: 10px;
+      padding: 8px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace;
+      font-size: 11px;
+      white-space: pre-wrap;
+    }
+
+    .hint {
+      opacity: .78;
+      font-size: 11px;
+      line-height: 1.25;
+    }
+  </style>
+</head>
+
+<body>
+  <div id="hud">
+    <h3>Rubik’s Cube — Space Lab <span style="opacity:.6">(Alex)</span></h3>
+
+    <div class="row">
+      <button class="secondary" data-move="U">U</button>
+      <button class="secondary" data-move="U'">U'</button>
+      <button class="secondary" data-move="D">D</button>
+      <button class="secondary" data-move="D'">D'</button>
+      <button class="secondary" data-move="L">L</button>
+      <button class="secondary" data-move="L'">L'</button>
+      <button class="secondary" data-move="R">R</button>
+      <button class="secondary" data-move="R'">R'</button>
+      <button class="secondary" data-move="F">F</button>
+      <button class="secondary" data-move="F'">F'</button>
+      <button class="secondary" data-move="B">B</button>
+      <button class="secondary" data-move="B'">B'</button>
+    </div>
+
+    <div class="row">
+      <input id="scrambleN" type="number" min="1" max="200" value="25" />
+      <button id="btnScramble">Scramble</button>
+      <button id="btnUndo" class="ghost">Undo</button>
+      <button id="btnRedo" class="ghost">Redo</button>
+      <button id="btnReset" class="ghost">Reset</button>
+    </div>
+
+    <div class="row">
+      <button id="btnToggleTinkercad" class="ghost">Toggle Tinkercad model</button>
+    </div>
+
+    <div class="row">
+      <button id="btnOpenPart2" class="ghost">Open Part 2 (Q1–Q4)</button>
+    </div>
+
+    <div class="hint">
+      • Το <b>stats</b> είναι ενεργό για την αναφορά. <br/>
+      • Drag <b>οπουδήποτε</b> (εκτός HUD) = orbit κάμερας γύρω από τον κύβο. <br/>
+      • Κράτα πατημένο <b>Ctrl</b> + Drag = rotate το <b>αντικείμενο</b> (κύβος) για view.
+    </div>
+
+    <div id="statusbar">
+      <div><b>Moves:</b> <span id="moveCount">0</span> &nbsp; | &nbsp; <b>Time:</b> <span id="timer">00:00</span></div>
+      <div><b>Solved:</b> <span id="solved">—</span></div>
+      <div id="moves">(history)</div>
+    </div>
+  </div>
+
+  <!-- A-Frame Scene (stats ON, όπως ζητάει η εργασία) -->
+  <a-scene id="scene" stats renderer="antialias: true" background="color: #000000">
+    <a-assets>
+      <a-asset-item id="cube-model" src="assets/rubiks_cube_standard_solid_v3.glb"></a-asset-item>
+      <img id="skyTexture" src="assets/sky_space_360.jpg" />
+      <a-asset-item id="cube-model-tinkercad" src="assets/tinkercad_cubelet.glb"></a-asset-item>
+    </a-assets>
+
+    <!-- Space sky -->
+    <a-sky src="#skyTexture"></a-sky>
+
+    <!-- Lights -->
+    <a-entity light="type: ambient; intensity: 0.75; color: #ffffff"></a-entity>
+    <a-entity light="type: directional; intensity: 1.35; color: #ffffff" position="2 6 4"></a-entity>
+    <a-entity light="type: point; intensity: 1.0; distance: 20; decay: 2" position="-3 3 -2"></a-entity>
+
+    <!-- Some simple “space props” (primitives) -->
+    <a-sphere position="4 3 -10" radius="1.2" color="#6b7280"></a-sphere>
+    <a-sphere position="-5 4 -14" radius="1.6" color="#9ca3af"></a-sphere>
+    <a-torus position="0 5 -14" radius="1.6" radius-tubular="0.08" color="#60a5fa" rotation="20 0 10"></a-torus>
+
+    <!-- Name (Alex) -->
+    <a-text value="Alex" position="-2.2 0.8 -6" rotation="0 18 0" color="#67e8f9" width="6"></a-text>
+
+    <!-- Floor platform -->
+    <a-plane position="0 0 -4" rotation="-90 0 0" width="10" height="10" color="#0b1020"></a-plane>
+
+    <!-- Cube cluster -->
+    <a-entity id="cube-cluster" position="0 2 -3"></a-entity>
+
+    <!-- Camera rig (orbit γύρω από το cube) -->
+    <a-entity id="rig" position="0 2 -3">
+      <a-entity id="camera" camera position="0 0 5"></a-entity>
+    </a-entity>
+  </a-scene>
+
+  <script>
+
+    const sceneEl = document.getElementById('scene');
+    const clusterEl = document.getElementById('cube-cluster');
+    const rigEl = document.getElementById('rig');
+    const cameraEl = document.getElementById('camera');
+
+    const UI = {
+      moveCount: document.getElementById('moveCount'),
+      timer: document.getElementById('timer'),
+      solved: document.getElementById('solved'),
+      moves: document.getElementById('moves'),
+      scrambleN: document.getElementById('scrambleN'),
+      btnScramble: document.getElementById('btnScramble'),
+      btnUndo: document.getElementById('btnUndo'),
+      btnRedo: document.getElementById('btnRedo'),
+      btnReset: document.getElementById('btnReset'),
+      btnToggleTinkercad: document.getElementById('btnToggleTinkercad'),
+      btnOpenPart2: document.getElementById('btnOpenPart2')
+    };
+
+    const MOVES = ["U","U'","D","D'","L","L'","R","R'","F","F'","B","B'"];
+    const TINKERCAD_SCALE = 15;
+
+    function pad2(n){ return String(n).padStart(2,'0'); }
+    function mmss(seconds){
+      const m = Math.floor(seconds / 60);
+      const s = seconds % 60;
+      return `${pad2(m)}:${pad2(s)}`;
+    }
+
+    function axisVec(axis){
+      if(axis === 'x') return new THREE.Vector3(1,0,0);
+      if(axis === 'y') return new THREE.Vector3(0,1,0);
+      return new THREE.Vector3(0,0,1);
+    }
+
+    function rotCoord(coord, axis, angleDeg){
+      const a = angleDeg * Math.PI/180;
+      const c = Math.cos(a), s = Math.sin(a);
+      const x = coord.x, y = coord.y, z = coord.z;
+      let nx=x, ny=y, nz=z;
+
+      if(axis === 'x'){
+        ny = y * c - z * s;
+        nz = y * s + z * c;
+      }else if(axis === 'y'){
+        nx = x * c + z * s;
+        nz = -x * s + z * c;
+      }else{
+        nx = x * c - y * s;
+        ny = x * s + y * c;
+      }
+
+      return { x: Math.round(nx), y: Math.round(ny), z: Math.round(nz) };
+    }
+
+    const MOVE_DEFS = {
+      "U":  { axis: "y", layer:  1, angle:  90 },
+      "U'": { axis: "y", layer:  1, angle: -90 },
+      "D":  { axis: "y", layer: -1, angle: -90 },
+      "D'": { axis: "y", layer: -1, angle:  90 },
+
+      "L":  { axis: "x", layer: -1, angle: -90 },
+      "L'": { axis: "x", layer: -1, angle:  90 },
+      "R":  { axis: "x", layer:  1, angle:  90 },
+      "R'": { axis: "x", layer:  1, angle: -90 },
+
+      "F":  { axis: "z", layer:  1, angle:  90 },
+      "F'": { axis: "z", layer:  1, angle: -90 },
+      "B":  { axis: "z", layer: -1, angle: -90 },
+      "B'": { axis: "z", layer: -1, angle:  90 },
+    };
+
+    function invertMove(m){
+      if(m.endsWith("'")) return m.slice(0, -1);
+      return m + "'";
+    }
+
+    AFRAME.registerComponent('cubelet-outline', {
+      schema: {
+        color: { default: '#000000' }
+      },
+      init: function () {
+        this._added = false;
+
+        const tryAdd = () => this._addOutlines();
+
+        this.el.addEventListener('model-loaded', tryAdd);
+
+        this.el.addEventListener('object3dset', tryAdd);
+        this.el.addEventListener('loaded', () => setTimeout(tryAdd, 0));
+
+        setTimeout(tryAdd, 0);
+      },
+      _addOutlines: function () {
+        if (this._added) return;
+        const root = this.el.getObject3D('mesh');
+        if (!root) return;
+
+        const color = new THREE.Color(this.data.color);
+
+        root.traverse((n) => {
+          if (!n.isMesh || !n.geometry) return;
+
+          if (n.userData.__edges1) { n.remove(n.userData.__edges1); n.userData.__edges1 = null; }
+          if (n.userData.__edges2) { n.remove(n.userData.__edges2); n.userData.__edges2 = null; }
+
+          const edgesGeom = new THREE.EdgesGeometry(n.geometry, 1);
+          const mat1 = new THREE.LineBasicMaterial({ color, transparent: true, opacity: 1.0 });
+          const mat2 = new THREE.LineBasicMaterial({ color, transparent: true, opacity: 1.0 });
+
+          const e1 = new THREE.LineSegments(edgesGeom, mat1);
+          const e2 = new THREE.LineSegments(edgesGeom, mat2);
+
+          e1.scale.set(1.002, 1.002, 1.002);
+          e2.scale.set(1.004, 1.004, 1.004);
+
+          e1.renderOrder = 999;
+          e2.renderOrder = 999;
+
+          n.add(e1);
+          n.add(e2);
+
+          n.userData.__edges1 = e1;
+          n.userData.__edges2 = e2;
+        });
+
+        this._added = true;
+      }
+    });
+
+    class RubiksEngine{
+      constructor(){
+        this.cubies = [];
+        this.history = [];
+        this.redo = [];
+        this.animating = false;
+        this.useTinkercad = false;
+
+        this.moveCount = 0;
+        this.startTime = null;
+        this.timerHandle = null;
+
+        this.viewRot = { yaw: 0, pitch: 0 };
+
+        this.objRot = { yaw: 0, pitch: 0 };
+
+        this._buildCube();
+        this._startTimer();
+        this._renderUI();
+      }
+
+      _buildCube(){
+        while(clusterEl.firstChild) clusterEl.removeChild(clusterEl.firstChild);
+        this.cubies = [];
+
+        const modelId = this.useTinkercad ? '#cube-model-tinkercad' : '#cube-model';
+
+        let id = 0;
+        for(let y of [-1,0,1]){
+          for(let x of [-1,0,1]){
+            for(let z of [-1,0,1]){
+              const el = document.createElement('a-entity');
+              const cubeId = id;
+              el.classList.add('cubelet');
+
+              el.setAttribute('gltf-model', modelId);
+              el.setAttribute('cubelet-outline', 'color: #000000');
+
+              const s = this.useTinkercad ? TINKERCAD_SCALE : 1.0;
+              el.setAttribute('scale', `${s} ${s} ${s}`);
+
+              el.setAttribute('position', `${x} ${y} ${z}`);
+              el.setAttribute('rotation', `0 0 0`);
+              el.setAttribute('data-id', String(id));
+              el.setAttribute('data-x', String(x));
+              el.setAttribute('data-y', String(y));
+              el.setAttribute('data-z', String(z));
+              clusterEl.appendChild(el);
+
+              const q = new THREE.Quaternion(); // identity
+              this.cubies.push({
+                id: cubeId,
+                el,
+                coord: {x,y,z},
+                q: q.clone(),
+                initCoord: {x,y,z},
+                initQ: q.clone()
+              });
+
+              id++;
+            }
+          }
+        }
+      }
+
+      _startTimer(){
+        this.startTime = Date.now();
+        if(this.timerHandle) clearInterval(this.timerHandle);
+        this.timerHandle = setInterval(() => {
+          const sec = Math.floor((Date.now() - this.startTime)/1000);
+          UI.timer.textContent = mmss(sec);
+        }, 250);
+      }
+
+      reset(){
+        if(this.animating) return;
+        this.history = [];
+        this.redo = [];
+        this.moveCount = 0;
+
+        this.startTime = Date.now();
+        this._renderUI();
+      }
+
+      isSolved(){
+        for(const c of this.cubies){
+          if(c.coord.x !== c.initCoord.x || c.coord.y !== c.initCoord.y || c.coord.z !== c.initCoord.z) return false;
+          const dot = Math.abs(c.q.dot(c.initQ));
+          if(1 - dot > 1e-6) return false;
+        }
+        return true;
+      }
+
+      async applyMove(move, {record=true} = {}){
+        if(this.animating) return;
+        const def = MOVE_DEFS[move];
+        if(!def) return;
+
+        this.animating = true;
+
+        const axis = def.axis;
+        const layer = def.layer;
+        const angleDeg = def.angle;
+
+        const axisV = axisVec(axis);
+        const angleRad = angleDeg * Math.PI/180;
+
+        const slice = this.cubies.filter(c => c.coord[axis] === layer);
+
+        const pivot = new THREE.Group();
+        pivot.name = 'pivot';
+        pivot.position.set(
+          axis === 'x' ? layer : 0,
+          axis === 'y' ? layer : 0,
+          axis === 'z' ? layer : 0
+        );
+        clusterEl.object3D.add(pivot);
+
+        const attached = [];
+        for(const c of slice){
+          const obj = c.el.object3D;
+          if(pivot.attach){
+            pivot.attach(obj);
+          }else{
+            pivot.add(obj);
+          }
+          attached.push(obj);
+        }
+
+        const duration = 220;
+        const t0 = performance.now();
+
+        await new Promise(resolve => {
+          const step = (t) => {
+            const k = Math.min(1, (t - t0) / duration);
+            const eased = 1 - Math.pow(1 - k, 3);
+            pivot.rotation[axis] = eased * angleRad;
+
+            if(k < 1){
+              requestAnimationFrame(step);
+            }else{
+              resolve();
+            }
+          };
+          requestAnimationFrame(step);
+        });
+
+        for(const obj of attached){
+          if(clusterEl.object3D.attach){
+            clusterEl.object3D.attach(obj);
+          }else{
+            clusterEl.object3D.add(obj);
+          }
+        }
+        clusterEl.object3D.remove(pivot);
+
+        const qRot = new THREE.Quaternion().setFromAxisAngle(axisV, angleRad);
+
+        for(const c of slice){
+          c.coord = rotCoord(c.coord, axis, angleDeg);
+          c.q.premultiply(qRot);
+
+          c.el.object3D.position.set(c.coord.x, c.coord.y, c.coord.z);
+          c.el.object3D.quaternion.copy(c.q);
+
+          c.el.setAttribute('data-x', String(c.coord.x));
+          c.el.setAttribute('data-y', String(c.coord.y));
+          c.el.setAttribute('data-z', String(c.coord.z));
+        }
+
+        if(record){
+          this.history.push(move);
+          this.redo = [];
+          this.moveCount++;
+        }
+
+        this.animating = false;
+        this._renderUI();
+      }
+
+      async scramble(n=25){
+        if(this.animating) return;
+        let lastAxis = null;
+
+        for(let i=0;i<n;i++){
+          let m = MOVES[Math.floor(Math.random()*MOVES.length)];
+          while(MOVE_DEFS[m].axis === lastAxis){
+            m = MOVES[Math.floor(Math.random()*MOVES.length)];
+          }
+          lastAxis = MOVE_DEFS[m].axis;
+          await this.applyMove(m, {record:true});
+        }
+      }
+
+      async undo(){
+        if(this.animating) return;
+        const last = this.history.pop();
+        if(!last) return;
+
+        const inv = invertMove(last);
+        this.redo.push(last);
+        this.moveCount = Math.max(0, this.moveCount - 1);
+        await this.applyMove(inv, {record:false});
+        this._renderUI();
+      }
+
+      async redoMove(){
+        if(this.animating) return;
+        const m = this.redo.pop();
+        if(!m) return;
+        await this.applyMove(m, {record:true});
+      }
+
+      async toggleTinkercad(){
+        const want = !this.useTinkercad;
+
+        if (want) {
+          const url = 'assets/tinkercad_cubelet.glb';
+          let ok = false;
+
+          try {
+            const r = await fetch(url, { method: 'HEAD', cache: 'no-store' });
+            ok = r.ok;
+          } catch (e) { /* ignore */ }
+
+          if (!ok) {
+            try {
+              const r = await fetch(url, { method: 'GET', cache: 'no-store' });
+              ok = r.ok;
+            } catch (e) { /* ignore */ }
+          }
+
+          if (!ok) {
+            alert('BONUS Tinkercad: Λείπει το αρχείο assets/tinkercad_cubelet.glb.\n' +
+                  'Βάλε εκεί το GLB export από Tinkercad και ξαναπάτα το κουμπί.');
+            return;
+          }
+        }
+
+        this.useTinkercad = want;
+        this._buildCube();
+        this.reset();
+      }
+
+      _renderUI(){
+        UI.moveCount.textContent = String(this.moveCount);
+        UI.solved.textContent = this.isSolved() ? 'YES ✅' : 'NO';
+        UI.moves.textContent = this.history.length ? this.history.join(' ') : '(history)';
+      }
+    }
+
+    const engine = new RubiksEngine();
+
+    document.querySelectorAll('button[data-move]').forEach(btn => {
+      btn.addEventListener('click', () => engine.applyMove(btn.dataset.move));
+    });
+
+    UI.btnScramble.addEventListener('click', async () => {
+      const n = Math.max(1, Math.min(200, parseInt(UI.scrambleN.value || '25', 10)));
+      await engine.scramble(n);
+    });
+
+    UI.btnUndo.addEventListener('click', () => engine.undo());
+    UI.btnRedo.addEventListener('click', () => engine.redoMove());
+    UI.btnReset.addEventListener('click', () => engine.reset());
+
+    UI.btnToggleTinkercad.addEventListener('click', async () => {
+      await engine.toggleTinkercad();
+    });
+    UI.btnOpenPart2.addEventListener('click', () => {
+      window.location.href = 'part2_questions.html';
+    });
+
+    const canvas = () => sceneEl.renderer && sceneEl.renderer.domElement;
+
+    let drag = {
+      active: false,
+      startX: 0,
+      startY: 0
+    };
+
+    function clampPitch(v){
+      return Math.max(-1.1, Math.min(1.1, v));
+    }
+
+    function applyCameraOrbit(dx, dy){
+      engine.viewRot.yaw += dx * 0.005;
+      engine.viewRot.pitch = clampPitch(engine.viewRot.pitch + dy * 0.005);
+
+      rigEl.object3D.rotation.set(engine.viewRot.pitch, engine.viewRot.yaw, 0);
+    }
+
+    function applyObjectOrbit(dx, dy){
+      engine.objRot.yaw += dx * 0.005;
+      engine.objRot.pitch = clampPitch(engine.objRot.pitch + dy * 0.005);
+
+      clusterEl.object3D.rotation.set(engine.objRot.pitch, engine.objRot.yaw, 0);
+    }
+
+    window.addEventListener('pointerdown', (e) => {
+      // ignore HUD
+      if(e.target.closest && e.target.closest('#hud')) return;
+
+      drag.active = true;
+      drag.startX = e.clientX;
+      drag.startY = e.clientY;
+
+      try { (e.target && e.target.setPointerCapture) && e.target.setPointerCapture(e.pointerId); } catch (_) {}
+    });
+
+    window.addEventListener('pointermove', (e) => {
+      if(!drag.active) return;
+      if(engine.animating) return;
+
+      const dx = e.clientX - drag.startX;
+      const dy = e.clientY - drag.startY;
+
+      if(Math.hypot(dx, dy) < 2) return;
+
+      drag.startX = e.clientX;
+      drag.startY = e.clientY;
+
+      if(e.ctrlKey){
+        applyObjectOrbit(dx, dy);
+      }else{
+        applyCameraOrbit(dx, dy);
+      }
+    });
+
+    function endDrag(){
+      drag.active = false;
+    }
+
+    window.addEventListener('pointerup', endDrag);
+    window.addEventListener('pointercancel', endDrag);
+
+  </script>
+</body>
+</html>
